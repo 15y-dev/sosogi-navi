@@ -273,4 +273,11 @@ addEventListener('keydown', e => {
 const hot = window.claude?.hot; hot?.snapshot(() => S);
 hot?.ready ? hot.ready(load) : load(hot?.data);
 }
-</script></body></html>
+</script>
+<script>
+new ResizeObserver(() => parent.postMessage({
+  type: 'iframe-height',
+  height: Math.ceil(document.querySelector('main').getBoundingClientRect().height)
+}, '*')).observe(document.querySelector('main'));
+</script>
+</body></html>
