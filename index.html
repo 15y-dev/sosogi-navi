@@ -134,23 +134,13 @@ function* solve(bottles, cap, budgetMs) {
 </script>
 <script>
 {
-const COL = [['赤','#d92f3a',1],['橙','#f58a1f',0],['黄','#f7d325',0],['緑','#23893d',1],['青','#2457d6',1],['水','#63c9f2',0],['紫','#7d35b8',1],['桃','#fb93bd',0],['茶','#80502c',1],['灰','#8d949c',0],['若','#a5dc3f',0],['紺','#1b2a63',1],['肌','#f6cfa6',0],['白','#f7f7f2',0]];
-const $ = i => document.getElementById(i), KEY = 'sosogi-navi-1', LIM = { N: [4, 16], cap: [2, 8] };
+const COL = [['赤','#d92f3a',1],['橙','#f58a1f',0],['黄','#f7d325',0],['緑','#23893d',1],['青','#2457d6',1],['水','#63c9f2',0],['紫','#7d35b8',1],['桃','#fb93bd',0],['茶','#80502c',1],['灰','#8d949c',0]];
+const $ = i => document.getElementById(i), LIM = { N: [4, 16], cap: [2, 8] };
 let S = { step: 0, N: 7, cap: 4, bottles: [] };
 let sel = 0, res = null, pos = 0, tok = 0, busy = false;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
 
-function load(d) {
-  let v = d && d.bottles ? d : null;
-  if (!v) try { v = JSON.parse(localStorage.getItem(KEY)); } catch {}
-  if (v && Array.isArray(v.bottles)) {
-    S = { ...S, N: v.N, cap: v.cap, step: v.step, bottles: v.bottles };
-    if (v.mode) S.step = [0, 0, 1, 2][v.step];   // 「ルール」の手順があった頃の保存データ
-  }
-  fit(); if (S.step === 2) solveNow(); else show();
-}
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} }
 function fit() { S.bottles = Array.from({ length: S.N }, (_, i) => (S.bottles[i] || []).slice(0, S.cap)); sel = Math.min(sel, S.N - 1); }
 
 /* --- 描画 --- */
@@ -182,7 +172,6 @@ function show() {
   $('go').hidden = S.step === 2; $('go').textContent = S.step === 1 ? '解く' : '次へ'; $('go').disabled = false;
   if (S.step === 0) { const k = sel; sel = -1; draw(S.bottles, true); $('board').className = ''; sel = k; }
   if (S.step === 1) { draw(S.bottles); check(); }
-  save();
 }
 function check() {
   const n = COL.map(() => 0); S.bottles.flat().forEach(c => n[c]++);
@@ -283,8 +272,7 @@ addEventListener('keydown', e => {
   if (e.key === 'ArrowRight') { e.preventDefault(); $('next').click(); } if (e.key === 'ArrowLeft') { e.preventDefault(); $('prev').click(); }
 });
 new ResizeObserver(() => { if ($('arrow')) arrow(res.moves[pos]); }).observe($('board'));
-const hot = window.claude?.hot; hot?.snapshot(() => S);
-hot?.ready ? hot.ready(load) : load(hot?.data);
+fit(); show();
 }
 </script>
 <script>
