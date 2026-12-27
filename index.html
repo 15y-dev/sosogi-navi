@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ポーションマスター ソルバー</title>
+<meta name="claude:search" content="瓶に入った色つきポーションを注ぎ分けて1瓶1色にそろえるパズルのソルバー。瓶の数、中身を順に設定すると手順を計算し、注ぐ動きを1手ずつアニメーションで再現する。ウォーターソート、カラーソートの解答ツール。">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17181a);--ink:light-dark(#1b1c1e,#f0f0f0);--sub:light-dark(#5c6066,#a6abb2);--line:light-dark(#d3d6da,#3d4045);--soft:light-dark(#f3f4f5,#222427);--ac:light-dark(#5b2bbf,#b79bff);--onac:light-dark(#fff,#17181a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif;overflow-x:clip}
+main{max-width:760px;margin:auto;padding:20px 16px 48px}
+h1{font-size:22px;line-height:1.3;margin:0 0 14px}h2{font-size:19px;margin:22px 0 6px}
+p{margin:0 0 14px}.sub{color:var(--sub);font-size:14px}
+button,select{font:inherit;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer}
+button:disabled{opacity:.4;cursor:default}button.main{background:var(--ac);border-color:var(--ac);color:var(--onac);font-weight:600}
+:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}[hidden]{display:none!important}
+</style></head><body><main>
+<h1>ポーションマスター ソルバー</h1>
+<style>
+#steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;list-style:none;margin:0;padding:0;font-size:14px}
+#steps li{border-top:4px solid var(--line);padding-top:6px;color:var(--sub)}
+#steps li.done{border-color:var(--ac)}#steps li.now{border-color:var(--ac);color:var(--ink);font-weight:700}
+.num{display:flex;align-items:center;gap:12px;margin:0 0 18px}.num b{flex:0 0 7em;font-weight:600}
+.num output{width:2em;text-align:center;font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}.num button{width:48px;padding:0;font-size:20px}
+.nav{display:flex;justify-content:space-between;gap:8px;margin-top:22px}
+</style>
+<ol id="steps"><li>1 瓶</li><li>2 中身</li><li>3 解答</li></ol>
+
+<section data-s="0">
+<h2>瓶の数と容量</h2><p class="sub">空の瓶も数に入れてください。注ぐときは、一番上で続いている同じ色をまとめて移します。</p>
+<div class="num"><b>瓶の数</b><button data-n="N" data-d="-1" aria-label="瓶を減らす">−</button><output id="oN"></output><button data-n="N" data-d="1" aria-label="瓶を増やす">＋</button></div>
+<div class="num"><b>1瓶の容量</b><button data-n="cap" data-d="-1" aria-label="容量を減らす">−</button><output id="ocap"></output><button data-n="cap" data-d="1" aria-label="容量を増やす">＋</button></div>
+</section>
+
+<section data-s="1" hidden>
+<h2>最初の中身</h2><p class="sub">瓶を選び、<b>下から順に</b>色を押します。いっぱいになると次の瓶へ進みます。</p>
+</section>
+<section data-s="2" hidden>
+<h2 id="head" aria-live="polite"></h2><p class="sub" id="note"></p>
+</section>
+
+<style>
+#board{position:relative;display:grid;justify-content:center;gap:clamp(2px,1vw,12px);padding:18px 0 8px}
+#board.play{padding-top:76px}
+.cell{display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:none;padding:0;min-height:0;font-size:14px;color:var(--sub);cursor:default}
+button.cell{cursor:pointer}
+.btl{position:relative;width:100%;border:2px solid var(--sub);border-top:0;border-radius:3px 3px 16px 16px;overflow:hidden;display:flex;flex-direction:column-reverse;background:var(--soft)}
+.lay{flex:none;overflow:hidden;display:grid;place-items:center;font-size:13px;font-weight:700;line-height:1}
+.cell.sel .btl,.cell.src .btl{border-color:var(--ac);box-shadow:0 0 0 2px var(--ac)}.cell.dst .btl{outline:2px dashed var(--ac);outline-offset:3px}
+.cell.sel,.cell.src,.cell.dst{color:var(--ink);font-weight:700}
+.stream{position:absolute;width:6px;border-radius:3px;z-index:4;transform-origin:top}
+#pal{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px;margin:14px 0}
+#pal button{display:flex;align-items:center;gap:6px;padding:0 8px;font-size:14px}#pal i{width:20px;height:20px;border-radius:50%;flex:none}#pal small{margin-left:auto;font-size:13px;color:var(--sub)}
+#msg{min-height:1.6em;margin:12px 0 0}
+@media(max-width:480px){#ctl button{flex:1 1 0;padding:0 6px}.btl{border-width:1px;border-radius:2px 2px 8px 8px}.lay{font-size:12px}}
+</style>
+<div id="board"></div>
+<div id="edit" hidden>
+<div id="pal"></div>
+<div class="row"><button id="del">1つ消す</button><button id="clr">この瓶を空に</button><button id="all">全部消す</button><button id="rnd">ランダムに入れる</button></div>
+<p id="msg" class="sub" aria-live="polite"></p>
+</div>
+<div id="player" hidden>
+<div class="row" id="ctl" style="justify-content:center;margin-top:16px"><button id="first">最初へ</button><button id="prev">1手戻す</button><button id="next" class="main">次の1手</button></div>
+</div>
+<div class="nav"><button id="back">戻る</button><button id="go" class="main">次へ</button></div>
+</main>
+<script>
+/* ===== ソルバー（画面に依存しない純粋な関数。Godotへ移すときはここを移植）=====
+   bottles: 各瓶の中身。下から順の色番号の配列  例 [[0,1,1,2],[],...]
+   注ぎ方: 一番上で続いている同じ色を、入る分だけまとめて移す
+   途中で何度も yield する（画面を止めないため。Godotなら await get_tree().process_frame に相当）
+   戻り値: {status:'ok'|'none'|'limit', optimal, moves:[{from,to,n,c}]}                */
+function* solve(bottles, cap, budgetMs) {
+  const enc = b => b.map(c => String.fromCharCode(65 + c)).join('');
+  const runLen = s => { let n = 1; while (n < s.length && s[s.length - 1 - n] === s[s.length - 1]) n++; return s ? n : 0; };
+  const start = bottles.map(enc), total = {};
+  for (const s of start) for (const c of s) total[c] = (total[c] || 0) + 1;
+  const need = Object.values(total).reduce((a, n) => a + n / cap, 0);
+  // 残り手数の下限。0 のとき完成
+  const h = st => {
+    let r = 0;
+    for (const s of st) for (let i = 0; i < s.length; i++) if (!i || s[i] !== s[i - 1]) r++;
+    return r - need;
+  };
+  const search = function* (w, ms) {               // w=1 なら最短手順のA*、大きいほど速さ優先
+    const S = [], P = [], G = [], M = [], H = [], seen = new Map(), Q = []; let lo = 0;
+    const push = (st, g, p, m) => {
+      const a = st.slice().sort(), key = a.join('|'), old = seen.get(key);
+      if (old !== undefined && G[old] <= g) return;
+      const i = S.length, v = old !== undefined ? H[old] : h(a), f = g + w * v;
+      S.push(a); G.push(g); P.push(p); M.push(m); H.push(v); seen.set(key, i);
+      (Q[f] ||= []).push(i); if (f < lo) lo = f;
+    };
+    push(start, 0, -1, null);
+    const t0 = Date.now(); let pops = 0;
+    for (;;) {
+      while (lo < Q.length && !(Q[lo] && Q[lo].length)) lo++;
+      if (lo >= Q.length) return { status: 'none' };
+      const i = Q[lo].pop(), st = S[i];
+      if (seen.get(st.join('|')) !== i) continue;
+      if (H[i] === 0) { const path = []; for (let k = i; P[k] >= 0; k = P[k]) path.push(M[k]); return { status: 'ok', path: path.reverse() }; }
+      if (!(++pops & 255)) { yield; if (Date.now() - t0 > ms) return { status: 'limit' }; }
+      if (S.length > 1500000) return { status: 'limit' };
+      for (let a = 0; a < st.length; a++) {
+        const s = st[a]; if (!s || s === st[a - 1]) continue;
+        const r = runLen(s), c = s[s.length - 1], pure = r === s.length;
+        if (pure && s.length === cap) continue;
+        let last = null;
+        for (let b = 0; b < st.length; b++) {
+          const d = st[b]; if (a === b || d === last || d.length >= cap) continue;
+          if (d && d[d.length - 1] !== c) continue;
+          if (!d && pure) continue;
+          last = d;
+          const n = Math.min(r, cap - d.length), nx = st.slice();
+          nx[a] = s.slice(0, -n); nx[b] = d + c.repeat(n);
+          push(nx, G[i] + 1, i, [s, d, n]);
+        }
+      }
+    }
+  };
+  let r = yield* search(1, budgetMs), optimal = true;
+  if (r.status === 'limit') { optimal = false; for (const w of [2, 5, 20]) { r = yield* search(w, budgetMs); if (r.status !== 'limit') break; } }
+  if (r.status !== 'ok') return { status: r.status };
+  const cur = start.slice(), moves = r.path.map(([s, d, n]) => {   // 並べ替えた状態から実際の瓶番号へ戻す
+    const from = cur.indexOf(s), to = cur.findIndex((x, i) => i !== from && x === d), c = s[s.length - 1];
+    cur[from] = s.slice(0, -n); cur[to] = d + c.repeat(n);
+    return { from, to, n, c: c.charCodeAt(0) - 65 };
+  });
+  return { status: 'ok', optimal, moves };
+}
+</script>
+<script>
+{
+const COL = [['赤','#d92f3a',1],['橙','#f58a1f',0],['黄','#f7d325',0],['緑','#23893d',1],['青','#2457d6',1],['水','#63c9f2',0],['紫','#7d35b8',1],['桃','#fb93bd',0],['茶','#80502c',1],['灰','#8d949c',0],['若','#a5dc3f',0],['紺','#1b2a63',1],['肌','#f6cfa6',0],['白','#f7f7f2',0]];
+const $ = i => document.getElementById(i), KEY = 'sosogi-navi-1', LIM = { N: [4, 16], cap: [2, 8] };
+let S = { step: 0, N: 7, cap: 4, bottles: [] };
+let sel = 0, res = null, pos = 0, tok = 0, busy = false;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
+
+function load(d) {
+  let v = d && d.bottles ? d : null;
+  if (!v) try { v = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  if (v && Array.isArray(v.bottles)) {
+    S = { ...S, N: v.N, cap: v.cap, step: v.step, bottles: v.bottles };
+    if (v.mode) S.step = [0, 0, 1, 2][v.step];   // 「ルール」の手順があった頃の保存データ
+  }
+  fit(); if (S.step === 2) solveNow(); else show();
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} }
+function fit() { S.bottles = Array.from({ length: S.N }, (_, i) => (S.bottles[i] || []).slice(0, S.cap)); sel = Math.min(sel, S.N - 1); }
+
+/* --- 描画 --- */
+const layer = (c, h) => `<div class="lay" style="height:${h}px;background:${COL[c][1]};color:${COL[c][2] ? '#fff' : '#1b1c1e'}">${COL[c][0]}</div>`;
+let LH = 30;
+function draw(bs, play) {
+  const b = $('board'), tag = play ? 'div' : 'button';
+  LH = S.cap > 5 ? 24 : 30;
+  b.className = play ? 'play' : ''; b.style.gridTemplateColumns = `repeat(${S.N},minmax(0,50px))`;
+  const m = play && res && res.moves && res.moves[pos];
+  b.innerHTML = bs.map((x, i) => `<${tag} class="cell${!play && i === sel ? ' sel' : ''}${m && m.from === i ? ' src' : ''}${m && m.to === i ? ' dst' : ''}" data-i="${i}" ${play ? '' : `aria-label="瓶${i + 1}、中身${x.length}個"`}><div class="btl" style="height:${LH * S.cap + 14}px">${x.map(c => layer(c, LH)).join('')}</div>${i + 1}</${tag}>`).join('');
+}
+function show() {
+  document.querySelectorAll('[data-s]').forEach(e => e.hidden = +e.dataset.s !== S.step);
+  [...$('steps').children].forEach((e, i) => { e.className = i < S.step ? 'done' : i === S.step ? 'now' : ''; i === S.step ? e.setAttribute('aria-current', 'step') : e.removeAttribute('aria-current'); });
+  $('oN').textContent = S.N; $('ocap').textContent = S.cap;
+  document.querySelectorAll('[data-n]').forEach(e => { const [a, z] = LIM[e.dataset.n], v = S[e.dataset.n] + +e.dataset.d; e.disabled = v < a || v > z; });
+  $('edit').hidden = S.step !== 1; $('player').hidden = !(S.step === 2 && res && res.moves);
+  $('back').hidden = S.step === 0; $('back').textContent = S.step === 2 ? '中身を直す' : '戻る';
+  $('go').hidden = S.step === 2; $('go').textContent = S.step === 1 ? '解く' : '次へ'; $('go').disabled = false;
+  if (S.step === 0) { const k = sel; sel = -1; draw(S.bottles, true); $('board').className = ''; sel = k; }
+  if (S.step === 1) { draw(S.bottles); check(); }
+  save();
+}
+function check() {
+  const n = COL.map(() => 0); S.bottles.flat().forEach(c => n[c]++);
+  const goal = c => Math.max(1, Math.ceil(n[c] / S.cap)) * S.cap;
+  $('pal').innerHTML = COL.map((c, i) => `<button data-c="${i}" aria-label="${c[0]}を入れる"><i style="background:${c[1]};border:1px solid var(--line)"></i>${c[0]}<small>${n[i]}/${goal(i)}</small></button>`).join('');
+  const lack = COL.map((c, i) => n[i] % S.cap ? `${c[0]}があと${goal(i) - n[i]}` : '').filter(Boolean);
+  const any = n.some(Boolean), space = S.bottles.some(b => b.length < S.cap);
+  $('msg').textContent = !any ? 'まだ何も入っていません。' : lack.length ? `数が合いません：${lack.join('、')}個` : !space ? '空きがないので動かせません。' : '数がそろいました。解けます。';
+  $('go').disabled = !any || lack.length > 0 || !space;
+}
+
+/* --- 解答 --- */
+function stopAll() { tok++; busy = false; }
+async function solveNow() {
+  stopAll(); res = null; pos = 0; S.step = 2; show(); draw(S.bottles, true);
+  $('head').textContent = '計算中…'; $('note').textContent = '瓶が多いと20秒ほどかかることがあります。';
+  const my = tok, job = solve(S.bottles, S.cap, 5000);
+  await sleep(30);
+  for (;;) {                                  // 30msずつ計算して、合間に画面の操作を受け付ける
+    if (my !== tok) return;
+    const t = performance.now(); let x;
+    try { do x = job.next(); while (!x.done && performance.now() - t < 30); } catch (e) { console.error(e); return done({ status: 'error' }); }
+    if (x.done) return done(x.value);
+    await sleep(0);
+  }
+}
+function done(r) {
+  res = r; show();
+  if (r.status !== 'ok') {
+    $('head').textContent = r.status === 'none' ? 'この配置は解けません' : '手順が見つかりませんでした';
+    $('note').textContent = r.status === 'none' ? 'すべての動かし方を調べました。中身の入力を確認してください。' : r.status === 'limit' ? '時間内に見つかりませんでした。解けないとは限りません。' : '計算が途中で止まりました。もう一度「解く」を押してください。';
+    draw(S.bottles, true); return;
+  }
+  jump(0);
+}
+function at(k) { const b = S.bottles.map(x => x.slice()); for (const m of res.moves.slice(0, k)) b[m.to].push(...b[m.from].splice(-m.n)); return b; }
+function jump(k) { tok++; busy = false; pos = Math.max(0, Math.min(res.moves.length, k)); draw(at(pos), true); label(); }
+function label() {
+  const L = res.moves.length, m = res.moves[pos];
+  $('head').textContent = m ? `次は${pos + 1}手目：瓶${m.from + 1} → 瓶${m.to + 1}（${COL[m.c][0]}×${m.n}）` : L ? '完成！' : 'もう完成しています';
+  $('note').textContent = `全${L}手（${res.optimal ? '最短' : '最短とは限りません'}）、${pos}手まで再生済み`;
+  $('first').disabled = $('prev').disabled = !pos; $('next').disabled = !m;
+}
+
+/* --- 1手のアニメーション：持ち上げて傾ける → 注ぐ → 戻す --- */
+async function play() {
+  if (busy || pos >= res.moves.length) return;
+  busy = true; const my = ++tok, m = res.moves[pos], b = $('board');
+  if (!calm.matches) {
+    const cells = b.children, A = cells[m.from].querySelector('.btl'), B = cells[m.to].querySelector('.btl');
+    const o = b.getBoundingClientRect(), a = A.getBoundingClientRect(), d = B.getBoundingClientRect();
+    const mid = d.left + d.width / 2, right = mid > o.left + o.width / 2;      // 画面の内側に収まる側から注ぐ
+    const dx = mid - (right ? a.right : a.left), dy = d.top - 12 - a.top, rot = right ? 72 : -72;
+    A.style.transformOrigin = right ? '100% 0' : '0 0'; cells[m.from].style.cssText = 'position:relative;z-index:5';
+    const base = 'translate(0,0) rotate(0deg)', up = `translate(${dx}px,${dy}px) rotate(${rot * .5}deg)`, tilt = `translate(${dx}px,${dy}px) rotate(${rot}deg)`;
+    const mv = (f, ms) => A.animate(f.map(t => ({ transform: t })), { duration: ms, easing: 'ease-in-out', fill: 'forwards' }).finished;
+    await mv([base, up], 420); if (my !== tok) return;
+    await mv([up, tilt], 160); if (my !== tok) return;
+    const ms = 260 + 150 * m.n, out = [...A.children].slice(-m.n), have = B.children.length;
+    const st = document.createElement('div'); st.className = 'stream';
+    st.style.cssText = `left:${mid - o.left - 3}px;top:${d.top - o.top - 12}px;height:${d.height + 10 - have * LH}px;background:${COL[m.c][1]}`; b.append(st);
+    st.animate([{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }], { duration: 110 });
+    B.insertAdjacentHTML('beforeend', layer(m.c, LH).repeat(m.n));
+    const inn = [...B.children].slice(-m.n), k = { duration: ms, easing: 'linear', fill: 'both' };
+    out.forEach(e => e.animate([{ height: LH + 'px' }, { height: 0 }], k));
+    await Promise.all(inn.map(e => e.animate([{ height: 0 }, { height: LH + 'px' }], k).finished)); if (my !== tok) return;
+    st.remove();
+    await mv([tilt, base], 420); if (my !== tok) return;
+  }
+  pos++; busy = false; draw(at(pos), true); label();
+}
+
+/* --- 操作 --- */
+document.querySelectorAll('[data-n]').forEach(e => e.onclick = () => { S[e.dataset.n] += +e.dataset.d; fit(); show(); });
+$('board').onclick = e => { const c = e.target.closest('button.cell'); if (c) { sel = +c.dataset.i; show(); $('board').children[sel].focus(); } };
+$('pal').onclick = e => {
+  const c = e.target.closest('[data-c]'); if (!c) return;
+  if (S.bottles[sel].length >= S.cap) { const n = S.bottles.findIndex(b => b.length < S.cap); if (n < 0) return; sel = n; }
+  S.bottles[sel].push(+c.dataset.c);
+  if (S.bottles[sel].length >= S.cap && sel < S.N - 1) sel++;
+  show(); $('pal').children[c.dataset.c].focus();
+};
+$('del').onclick = () => { if (!S.bottles[sel].length && sel) sel--; S.bottles[sel].pop(); show(); };
+$('clr').onclick = () => { S.bottles[sel] = []; show(); };
+$('all').onclick = () => { S.bottles = []; fit(); sel = 0; show(); };
+$('rnd').onclick = () => {
+  const k = Math.min(S.N - 2, COL.length), a = Array.from({ length: k * S.cap }, (_, i) => i % k);
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; }
+  S.bottles = Array.from({ length: k }, (_, i) => a.slice(i * S.cap, (i + 1) * S.cap)); fit(); sel = 0; show();
+};
+$('back').onclick = () => { stopAll(); res = null; S.step--; show(); };
+$('go').onclick = () => { if (S.step === 1) solveNow(); else { S.step++; show(); } };
+$('first').onclick = () => jump(0); $('prev').onclick = () => jump(busy ? pos : pos - 1);
+$('next').onclick = play;
+addEventListener('keydown', e => {
+  if (S.step !== 2 || !res || !res.moves || /INPUT/.test(e.target.tagName)) return;
+  if (e.key === 'ArrowRight') { e.preventDefault(); $('next').click(); } if (e.key === 'ArrowLeft') { e.preventDefault(); $('prev').click(); }
+});
+const hot = window.claude?.hot; hot?.snapshot(() => S);
+hot?.ready ? hot.ready(load) : load(hot?.data);
+}
+</script></body></html>
